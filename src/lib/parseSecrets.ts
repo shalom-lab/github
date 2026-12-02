@@ -1,10 +1,21 @@
 /**
  * Accept either JSON object or KEY=VALUE lines.
  * Lines starting with # are comments. Empty lines skipped.
+ * Templates should store the raw editor text (comments kept);
+ * parse only when injecting / counting keys.
  */
 export type ParsedSecrets = Record<string, string>;
 
-export function parseSecretsText(raw: string): ParsedSecrets {
+export type ParseSecretsOptions = {
+  /** Drop keys whose value is empty after trim. Default false. */
+  skipEmpty?: boolean;
+};
+
+export function parseSecretsText(
+  raw: string,
+  options: ParseSecretsOptions = {},
+): ParsedSecrets {
+  const { skipEmpty = false } = options;
   const trimmed = raw.trim();
   if (!trimmed) return {};
 
@@ -25,7 +36,9 @@ export function parseSecretsText(raw: string): ParsedSecrets {
       if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") {
         throw new Error(`密钥 ${key} 的值必须是字符串/数字/布尔`);
       }
-      out[key] = String(v);
+      const value = String(v);
+      if (skipEmpty && !value.trim()) continue;
+      out[key] = value;
     }
     return out;
   }
@@ -49,6 +62,7 @@ export function parseSecretsText(raw: string): ParsedSecrets {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       throw new Error(`无效密钥名：${key}（仅字母数字下划线，且不能以数字开头）`);
     }
+    if (skipEmpty && !value) continue;
     out[key] = value;
   }
   return out;
@@ -60,7 +74,8 @@ export function secretsToText(secrets: ParsedSecrets): string {
     .join("\n");
 }
 
-export const DEFAULT_TEMPLATE = `# 每行一个 KEY=VALUE，也可整段 JSON 对象
+export const DEFAULT_TEMPLATE = `# 每行一个 KEY=VALUE；# 开头为注释（注入时忽略，存模板时保留）
+# 也可整段 JSON 对象
 # 示例：
 API_KEY=sk-xxx
 DEPLOY_TOKEN=ghp_xxx

@@ -31,7 +31,7 @@ type TabId = "inject" | "templates" | "settings" | "help";
 
 const NAV: { id: TabId; label: string; hint: string }[] = [
   { id: "inject", label: "注入", hint: "写入 Secrets" },
-  { id: "templates", label: "模板", hint: "JSON 管理" },
+  { id: "templates", label: "模板", hint: "原文管理" },
   { id: "settings", label: "设置", hint: "BYOK Token" },
   { id: "help", label: "说明", hint: "使用指引" },
 ];
@@ -179,21 +179,22 @@ export default function App() {
   async function onSaveTemplate(asNew: boolean) {
     setIdbStatus({ kind: "busy", text: "保存中…" });
     try {
-      const secrets = parseSecretsText(secretsText);
-      const json = JSON.stringify(secrets, null, 2);
+      // Validate parseability; store raw editor text so # comments / blank lines stay.
+      parseSecretsText(secretsText);
+      const body = secretsText;
       const name =
         templateName.trim() ||
         `模板 ${new Date().toLocaleString("zh-CN", { hour12: false })}`;
       const targetId = asNew ? undefined : previewId || activeTemplateId || undefined;
-      const saved = await saveNamedTemplate(name, json, targetId);
-      setSecretsText(json);
+      const saved = await saveNamedTemplate(name, body, targetId);
+      setSecretsText(body);
       setTemplateName(saved.name);
       await refreshTemplates(saved.id);
       setIdbStatus({
         kind: "ok",
         text: asNew
-          ? `已新建模板「${saved.name}」`
-          : `已更新模板「${saved.name}」`,
+          ? `已新建模板「${saved.name}」（含注释原文）`
+          : `已更新模板「${saved.name}」（含注释原文）`,
       });
     } catch (e) {
       setIdbStatus({
@@ -240,7 +241,8 @@ export default function App() {
     }
     let secrets: Record<string, string>;
     try {
-      secrets = parseSecretsText(secretsText);
+      // # comments ignored; empty values skipped so blanks in templates don't overwrite.
+      secrets = parseSecretsText(secretsText, { skipEmpty: true });
     } catch (e) {
       setInjectStatus({
         kind: "err",
@@ -250,7 +252,10 @@ export default function App() {
     }
     const keys = Object.keys(secrets);
     if (!keys.length) {
-      setInjectStatus({ kind: "err", text: "没有可注入的键值对" });
+      setInjectStatus({
+        kind: "err",
+        text: "没有可注入的键值对（# 注释与空值已忽略）",
+      });
       return;
     }
     if (
@@ -396,7 +401,7 @@ export default function App() {
         {tab === "inject" && (
           <section className="pane" aria-label="注入">
             <div className="pane-head">
-              <p>选择仓库与 JSON 模板，写入 Actions Secrets。</p>
+              <p>选择仓库与模板，写入 Actions Secrets（# 注释与空值不会注入）。</p>
             </div>
 
             {!tokenReady && (
@@ -460,14 +465,16 @@ export default function App() {
             </label>
 
             <label className="field">
-              <span>Secrets 内容（KEY=VALUE 或 JSON，可再改）</span>
+              <span>Secrets 内容（KEY=VALUE / JSON；# 行为注释）</span>
               <textarea
                 rows={12}
                 spellCheck={false}
                 value={secretsText}
                 onChange={(e) => setSecretsText(e.target.value)}
                 disabled={busy}
-                placeholder={'API_KEY=xxx\nOTHER=yyy\n\n# 或\n{"API_KEY":"xxx"}'}
+                placeholder={
+                  '# 注释保留在模板里，注入时忽略\nAPI_KEY=xxx\nOTHER=yyy\n\n# 或整段 JSON\n{"API_KEY":"xxx"}'
+                }
               />
             </label>
 
@@ -488,13 +495,13 @@ export default function App() {
         {tab === "templates" && (
           <section className="pane" aria-label="模板">
             <div className="pane-head">
-              <p>保存在本机 IndexedDB；可选用、更新、删除。</p>
+              <p>保存在本机 IndexedDB（原文含注释）；可选用、更新、删除。</p>
             </div>
 
             <div className="tmpl-layout">
               <div className="tmpl-list" role="list">
                 {templates.length === 0 ? (
-                  <p className="hint">还没有模板。下方填写名称与 JSON 后点「新建」。</p>
+                  <p className="hint">还没有模板。下方填写名称与内容后点「新建」。</p>
                 ) : (
                   templates.map((t) => (
                     <div
@@ -554,14 +561,16 @@ export default function App() {
                   />
                 </label>
                 <label className="field">
-                  <span>JSON 内容</span>
+                  <span>模板原文（含 # 注释会原样保存）</span>
                   <textarea
                     rows={12}
                     spellCheck={false}
                     value={secretsText}
                     onChange={(e) => setSecretsText(e.target.value)}
                     disabled={busy}
-                    placeholder='{"API_KEY":"xxx","TOKEN":"yyy"}'
+                    placeholder={
+                      '# 中控\nTOKEN_CENTER_URL=\nTOKEN_CENTER_API_KEY=\n\n# 或 JSON\n{"API_KEY":"xxx"}'
+                    }
                   />
                 </label>
                 {preview && (
@@ -672,12 +681,14 @@ export default function App() {
                 需 Secrets: Read and write）。
               </li>
               <li>
-                在「模板」新建多个 JSON 模板，可随时选用或删除。
+                在「模板」新建多个原文模板（可含 <code>#</code>{" "}
+                注释），可随时选用或删除。
               </li>
               <li>到「注入」选仓库与模板，点「注入」写入 Actions Secrets。</li>
             </ol>
             <p className="hint">
-              模板以 JSON 存 IndexedDB；Token 存 localStorage。两者互不混用。
+              模板以编辑区原文存 IndexedDB（注释保留；注入时忽略 <code>#</code>{" "}
+              行与空值）。Token 存 localStorage。两者互不混用。
             </p>
           </section>
         )}

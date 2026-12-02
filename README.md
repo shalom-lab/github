@@ -8,9 +8,9 @@ GitHub Pages 上的 **Actions Secrets 注入台**：BYOK 填入 PAT，编辑键�
 
 - **BYOK**：PAT 存本机 `localStorage`，启动自动读取
 - **仓库下拉**：用 Token 拉取可访问仓库列表
-- **键值编辑**：支持 `KEY=VALUE` 多行，或 JSON 对象 `{"A":"B"}`
-- **注入**：对选中仓库创建/更新 Actions Secrets（libsodium sealed box）
-- **模板页**：多个命名 JSON 模板存 IndexedDB，可选用 / 更新 / 删除
+- **键值编辑**：支持 `KEY=VALUE` 多行（`#` 行为注释），或 JSON 对象 `{"A":"B"}`
+- **注入**：对选中仓库创建/更新 Actions Secrets（libsodium sealed box）；注释与空值不注入
+- **模板页**：多个命名模板以**编辑原文**存 IndexedDB（注释保留），可选用 / 更新 / 删除
 
 ## localStorage 键名
 

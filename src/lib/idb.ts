@@ -1,11 +1,14 @@
-/** IndexedDB for named secrets JSON templates (not BYOK token). */
+/** IndexedDB for named secrets templates (not BYOK token). */
 const DB_NAME = "highutb-secrets";
 const STORE = "templates";
 const META_STORE = "meta";
 const ACTIVE_KEY = "activeTemplateId";
 const VERSION = 2;
 
-/** `json` 存规范化后的 JSON 字符串，例如 {"A":"B"}。 */
+/**
+ * `json` 字段存模板原文（KEY=VALUE / JSON，可含 # 注释）。
+ * 字段名保留为 json 以兼容旧数据；新保存不再强制压成 JSON。
+ */
 export type SecretsTemplate = {
   id: string;
   name: string;
