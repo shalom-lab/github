@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   clearRepo,
   clearToken,
@@ -10,6 +10,10 @@ import {
   TOKEN_KEY,
   REPO_KEY,
 } from "./lib/byok";
+import {
+  ConfirmDialog,
+  type ConfirmRequest,
+} from "./lib/ConfirmDialog";
 import {
   injectSecrets,
   listRepos,
@@ -58,6 +62,22 @@ export default function App() {
   });
   const [idbStatus, setIdbStatus] = useState<Status>({ kind: "idle", text: "" });
   const [showToken, setShowToken] = useState(false);
+  const [confirmState, setConfirmState] = useState<
+    (ConfirmRequest & { resolve: (ok: boolean) => void }) | null
+  >(null);
+
+  const askConfirm = useCallback((req: ConfirmRequest) => {
+    return new Promise<boolean>((resolve) => {
+      setConfirmState({ ...req, resolve });
+    });
+  }, []);
+
+  const closeConfirm = useCallback((ok: boolean) => {
+    setConfirmState((cur) => {
+      cur?.resolve(ok);
+      return null;
+    });
+  }, []);
 
   useEffect(() => {
     const t = readToken();
@@ -76,12 +96,18 @@ export default function App() {
   async function refreshTemplates(preferId?: string) {
     const [rows, active] = await Promise.all([listTemplates(), getActiveTemplateId()]);
     setTemplates(rows);
+    const none = active === "__none__";
     const nextId =
-      preferId ||
-      (active && rows.some((x) => x.id === active) ? active : rows[0]?.id || "");
+      preferId !== undefined
+        ? preferId
+        : none
+          ? ""
+          : active && rows.some((x) => x.id === active)
+            ? active
+            : rows[0]?.id || "";
     setActiveId(nextId);
     setPreviewId((prev) =>
-      prev && rows.some((x) => x.id === prev) ? prev : nextId,
+      prev && rows.some((x) => x.id === prev) ? prev : nextId || prev,
     );
     const chosen = rows.find((x) => x.id === nextId);
     if (chosen) {
@@ -153,8 +179,14 @@ export default function App() {
     }
   }
 
-  function onClearToken() {
-    if (!confirm("确定清除本地 PAT？")) return;
+  async function onClearToken() {
+    const ok = await askConfirm({
+      title: "清除 Token",
+      message: "确定清除本机保存的 GitHub PAT？仓库列表也会一并清空。",
+      confirmLabel: "清除",
+      danger: true,
+    });
+    if (!ok) return;
     clearToken();
     clearRepo();
     setSavedToken("");
@@ -166,6 +198,12 @@ export default function App() {
   }
 
   async function onSelectTemplate(id: string) {
+    if (!id) {
+      setActiveId("");
+      await setActiveTemplateId("__none__");
+      setIdbStatus({ kind: "ok", text: "已取消选用模板；下方内容可自行编辑后注入" });
+      return;
+    }
     const row = templates.find((t) => t.id === id);
     if (!row) return;
     setActiveId(id);
@@ -207,7 +245,13 @@ export default function App() {
   async function onDeleteTemplate(id: string) {
     const row = templates.find((t) => t.id === id);
     if (!row) return;
-    if (!confirm(`确定删除模板「${row.name}」？此操作不可恢复。`)) return;
+    const ok = await askConfirm({
+      title: "删除模板",
+      message: `确定删除模板「${row.name}」？此操作不可恢复。`,
+      confirmLabel: "删除",
+      danger: true,
+    });
+    if (!ok) return;
     setIdbStatus({ kind: "busy", text: "删除中…" });
     try {
       await deleteTemplate(id);
@@ -258,13 +302,13 @@ export default function App() {
       });
       return;
     }
-    if (
-      !confirm(
-        `将向 ${selectedRepo} 注入 / 覆盖 ${keys.length} 个 Actions Secret：\n${keys.join(", ")}\n\n继续？`,
-      )
-    ) {
-      return;
-    }
+    const ok = await askConfirm({
+      title: "确认注入",
+      message: `将向 ${selectedRepo} 注入 / 覆盖 ${keys.length} 个 Actions Secret。`,
+      detail: keys.join("\n"),
+      confirmLabel: "注入",
+    });
+    if (!ok) return;
 
     saveRepo(selectedRepo);
     setInjectStatus({ kind: "busy", text: `正在注入 ${keys.length} 个 Secret…` });
@@ -401,7 +445,9 @@ export default function App() {
         {tab === "inject" && (
           <section className="pane" aria-label="注入">
             <div className="pane-head">
-              <p>选择仓库与模板，写入 Actions Secrets（# 注释与空值不会注入）。</p>
+              <p>
+                模板可选：注入只看下方编辑区。改文字不会自动改模板，需在「模板」页点更新。
+              </p>
             </div>
 
             {!tokenReady && (
@@ -439,24 +485,25 @@ export default function App() {
 
             <label className="field">
               <span>
-                选用模板
-                {activeName ? ` · 当前：${activeName}` : ""}
+                选用模板（可选）
+                {activeName ? ` · 当前：${activeName}` : " · 未选用"}
               </span>
               <div className="row">
                 <select
                   value={activeTemplateId}
                   onChange={(e) => void onSelectTemplate(e.target.value)}
-                  disabled={busy || templates.length === 0}
+                  disabled={busy}
                 >
-                  {templates.length === 0 ? (
-                    <option value="">暂无模板，请到「模板」页新建</option>
-                  ) : (
-                    templates.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name}
-                      </option>
-                    ))
-                  )}
+                  <option value="">
+                    {templates.length === 0
+                      ? "不使用模板（直接编辑下方内容）"
+                      : "不使用模板 / 仅用当前编辑内容"}
+                  </option>
+                  {templates.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
                 </select>
                 <button type="button" className="btn" onClick={() => setTab("templates")}>
                   管理模板
@@ -694,6 +741,18 @@ export default function App() {
         )}
         </main>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title ?? ""}
+        message={confirmState?.message ?? ""}
+        detail={confirmState?.detail}
+        confirmLabel={confirmState?.confirmLabel}
+        cancelLabel={confirmState?.cancelLabel}
+        danger={confirmState?.danger}
+        onConfirm={() => closeConfirm(true)}
+        onCancel={() => closeConfirm(false)}
+      />
     </div>
   );
 }
