@@ -47,9 +47,3 @@ export function clearRepo(): void {
   localStorage.removeItem(REPO_KEY);
   localStorage.removeItem(LEGACY_REPO_KEY);
 }
-
-export function maskToken(token: string): string {
-  if (!token) return "";
-  if (token.length <= 4) return "****";
-  return `${"•".repeat(Math.min(token.length - 4, 24))}${token.slice(-4)}`;
-}

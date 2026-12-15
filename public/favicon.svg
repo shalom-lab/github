@@ -1,17 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <rect width="32" height="32" rx="8" fill="#0f766e"/>
-  <g transform="rotate(-45 16 16)" stroke="#ecfffb" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <!-- plunger top -->
-    <path d="M10.5 6.2h7"/>
-    <path d="M14 6.2v3.2"/>
-    <!-- barrel -->
-    <rect x="11.2" y="9.2" width="5.6" height="12.2" rx="1.2" fill="#0f766e"/>
-    <!-- liquid -->
-    <rect x="12.2" y="14.2" width="3.6" height="5.8" rx="0.6" fill="#99f6e4" stroke="none"/>
-    <!-- barrel marks -->
-    <path d="M16.8 11.4h1.6M16.8 13.2h1.6M16.8 15h1.6" stroke-width="1.2" opacity="0.85"/>
-    <!-- hub + needle -->
-    <path d="M12.4 21.4h3.2v1.6h-3.2z" fill="#ecfffb" stroke="none"/>
-    <path d="M14 23v4.4"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36" fill="none" stroke-linejoin="round">
+  <path fill="#22252a" d="M1 25 18 16l17 9-17 9z"/>
+  <path fill="#ff995e" stroke="#fff" stroke-width="2" d="M0 18 18 8.5 36 18 18 27.5z"/>
+  <path fill="#eb5716" stroke="#fff" stroke-width="2" d="M0 11 18 1.5 36 11 18 20.5z"/>
+  <path fill="#fff" d="m12 11 6-3 6 3-6 3z"/>
 </svg>

@@ -2,12 +2,12 @@
 
 在线工具：[https://shalom-lab.github.io/github/](https://shalom-lab.github.io/github/)
 
-GitHub Pages 上的 **Actions Secrets 注入台**：BYOK 填入 PAT，编辑键值对，下拉选仓库，一键写入目标仓库的 GitHub Actions Secrets。
+GitHub Pages 上的 **Actions Secrets 注入台**。连接 GitHub 后，搜索目标仓库，编辑键值对并确认写入 GitHub Actions Secrets。
 
 ## 功能
 
 - **BYOK**：PAT 存本机 `localStorage`，启动自动读取
-- **仓库下拉**：用 Token 拉取可访问仓库列表
+- **搜索仓库**：按用户名、组织名或仓库名筛选已加载的仓库，不区分大小写。点击或用方向键和 Enter 选择，Esc 取消。首次连接、切换 Token 或上次的仓库不可用时需手动选择。
 - **键值编辑**：支持 `KEY=VALUE` 多行（`#` 行为注释），或 JSON 对象 `{"A":"B"}`
 - **注入**：对选中仓库创建/更新 Actions Secrets（libsodium sealed box）；注释与空值不注入
 - **模板页**：多个命名模板以**编辑原文**存 IndexedDB（注释保留），可选用 / 更新 / 删除

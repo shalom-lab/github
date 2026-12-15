@@ -40,7 +40,7 @@ async function gh<T>(
     }
     if (res.status === 403) {
       throw new Error(
-        `权限不足（403）${detail}。需要 repo 权限，且对目标仓库有 admin（才能写 Actions Secrets）`,
+        `请求被拒绝（403）${detail}。请检查 Token 的授权范围或 GitHub 请求限额。`,
       );
     }
     if (res.status === 404) {
@@ -48,30 +48,30 @@ async function gh<T>(
     }
     throw new Error(`GitHub API ${res.status}${detail}`);
   }
-  if (res.status === 204) return undefined as T;
+  if (res.status === 204 || init.method === "PUT") return undefined as T;
   return (await res.json()) as T;
 }
 
 /** Validate token by fetching the authenticated user. */
-export async function verifyToken(token: string): Promise<{ login: string }> {
-  return gh<{ login: string }>(token, "/user");
+export async function verifyToken(token: string, signal?: AbortSignal): Promise<{ login: string }> {
+  return gh<{ login: string }>(token, "/user", { signal });
 }
 
-/** List repos the token can access (paginated). Prefer those with admin. */
-export async function listRepos(token: string): Promise<RepoItem[]> {
-  const all: RepoItem[] = [];
-  let page = 1;
+/** De-duplicate entries if the updated order changes between pages. */
+export async function listRepos(token: string, signal?: AbortSignal): Promise<RepoItem[]> {
+  const all = new Map<string, RepoItem>();
   const perPage = 100;
-  while (page <= 10) {
+  for (let page = 1; ; page++) {
     const batch = await gh<RepoItem[]>(
       token,
       `/user/repos?per_page=${perPage}&page=${page}&sort=updated&affiliation=owner,collaborator,organization_member`,
+      { signal },
     );
-    all.push(...batch);
-    if (batch.length < perPage) break;
-    page += 1;
+    const count = all.size;
+    for (const repo of batch) all.set(repo.full_name, repo);
+    if (batch.length < perPage || all.size === count) break;
   }
-  return all;
+  return [...all.values()];
 }
 
 type PublicKey = { key_id: string; key: string };
@@ -139,10 +139,4 @@ export async function injectSecrets(
     }
   }
   return results;
-}
-
-export function splitRepo(fullName: string): { owner: string; repo: string } {
-  const slash = fullName.indexOf("/");
-  if (slash <= 0) throw new Error("仓库格式应为 owner/repo");
-  return { owner: fullName.slice(0, slash), repo: fullName.slice(slash + 1) };
 }

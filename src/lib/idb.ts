@@ -136,7 +136,7 @@ export async function deleteTemplate(id: string): Promise<void> {
     const meta = tx.objectStore(META_STORE);
     const getReq = meta.get(ACTIVE_KEY);
     getReq.onsuccess = () => {
-      if (getReq.result === id) meta.delete(ACTIVE_KEY);
+      if (getReq.result === id) meta.put("__none__", ACTIVE_KEY);
     };
     tx.oncomplete = () => {
       db.close();

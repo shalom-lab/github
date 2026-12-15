@@ -44,12 +44,12 @@ export function parseSecretsText(
   }
 
   const out: ParsedSecrets = {};
-  for (const line of trimmed.split(/\r?\n/)) {
+  for (const [i, line] of raw.split(/\r?\n/).entries()) {
     const s = line.trim();
     if (!s || s.startsWith("#")) continue;
     const eq = s.indexOf("=");
     if (eq <= 0) {
-      throw new Error(`无效行（需要 KEY=VALUE）：${s.slice(0, 40)}`);
+      throw new Error(`第 ${i + 1} 行应为 KEY=VALUE`);
     }
     const key = s.slice(0, eq).trim();
     let value = s.slice(eq + 1).trim();
@@ -62,21 +62,8 @@ export function parseSecretsText(
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) {
       throw new Error(`无效密钥名：${key}（仅字母数字下划线，且不能以数字开头）`);
     }
-    if (skipEmpty && !value) continue;
+    if (skipEmpty && !value.trim()) continue;
     out[key] = value;
   }
   return out;
 }
-
-export function secretsToText(secrets: ParsedSecrets): string {
-  return Object.entries(secrets)
-    .map(([k, v]) => `${k}=${v}`)
-    .join("\n");
-}
-
-export const DEFAULT_TEMPLATE = `# 每行一个 KEY=VALUE；# 开头为注释（注入时忽略，存模板时保留）
-# 也可整段 JSON 对象
-# 示例：
-API_KEY=sk-xxx
-DEPLOY_TOKEN=ghp_xxx
-`;
