@@ -30,6 +30,7 @@ GitHub Pages 上的 **Actions Secrets 注入台**。连接 GitHub 后，搜索�
 
 | 键 | 含义 |
 | --- | --- |
+| `gh-inception-theme` | 默认浅色，顶栏可手动切换并记住选择（`light` / `dark`） |
 | `gh-inception-token` | GitHub PAT |
 | `gh-inception-repo` | 上次选中的 `owner/repo` |
 

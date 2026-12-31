@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import {
   clearRepo,
   clearToken,
@@ -32,7 +32,7 @@ import { inspectSecrets, parseSecretsText } from "./lib/parseSecrets";
 
 import {
   ArrowRight, BookOpen, Check, ChevronDown, BookmarkPlus, Download, FileStack, Share2, Upload,
-  KeyRound, Settings2, ShieldCheck, SquareTerminal, Trash2,
+  KeyRound, Moon, Sun, Settings2, ShieldCheck, SquareTerminal, Trash2,
 } from "lucide-react";
 import { RepoPicker } from "./lib/RepoPicker";
 
@@ -51,6 +51,31 @@ const NAV = {
   settings: { label: "设置", icon: Settings2, title: "连接 GitHub", hint: "使用个人访问令牌（PAT）获取可访问的仓库。" },
   help: { label: "说明", icon: BookOpen, title: "使用说明", hint: "从连接 GitHub 到首次写入密钥。" },
 };
+
+const themeKey = "gh-inception-theme";
+
+function ThemeToggle() {
+  const [dark, setDark] = useState(() => {
+    try { return localStorage.getItem(themeKey) === "dark"; }
+    catch { return false; }
+  });
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+  }, [dark]);
+
+  function toggle() {
+    setDark(!dark);
+    try { localStorage.setItem(themeKey, dark ? "light" : "dark"); }
+    catch { /* Keep the choice for this session when storage is unavailable. */ }
+  }
+
+  const label = dark ? "切换到浅色" : "切换到深色";
+  return (
+    <button className="icon" title={label} aria-label={label} onClick={toggle}>
+      {dark ? <Sun /> : <Moon />}
+    </button>
+  );
+}
 
 export default function App() {
   const [initial] = useState(() => {
@@ -341,6 +366,7 @@ export default function App() {
               <span className={login && !connecting ? "online" : ""} />
               {connecting ? "连接中…" : login || "未连接"}
             </button>
+            <ThemeToggle />
             <button className="icon" title="分享" aria-label="分享" onClick={() => setPopup("share")}><Share2 /></button>
             <a href={selected.length === 1 ? "https://github.com/" + selected[0] : "https://github.com/shalom-lab/github"} target="_blank" rel="noreferrer"
               title={selected.length === 1 ? selected[0] : "shalom-lab/github"} aria-label="打开 GitHub 仓库">
