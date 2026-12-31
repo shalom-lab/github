@@ -19,6 +19,7 @@ async function gh<T>(
 ): Promise<T> {
   const res = await fetch(`${API}${path}`, {
     ...init,
+    signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000),
     headers: {
       Accept: "application/vnd.github+json",
       Authorization: `Bearer ${token}`,
@@ -28,25 +29,11 @@ async function gh<T>(
     },
   });
   if (!res.ok) {
-    let detail = "";
-    try {
-      const body = (await res.json()) as { message?: string };
-      detail = body.message ? `：${body.message}` : "";
-    } catch {
-      /* ignore */
-    }
-    if (res.status === 401) {
-      throw new Error(`认证失败（401）${detail}。请检查 PAT 是否有效`);
-    }
-    if (res.status === 403) {
-      throw new Error(
-        `请求被拒绝（403）${detail}。请检查 Token 的授权范围或 GitHub 请求限额。`,
-      );
-    }
-    if (res.status === 404) {
-      throw new Error(`未找到（404）${detail}。仓库名或 Secrets 接口权限可能不对`);
-    }
-    throw new Error(`GitHub API ${res.status}${detail}`);
+    if (res.status === 401) throw new Error("认证失败，请检查 Token 是否有效");
+    if (res.status === 403) throw new Error("请求被拒绝，请检查仓库权限或请求限额");
+    if (res.status === 404) throw new Error("找不到仓库或没有密钥访问权限");
+    if (res.status === 422) throw new Error("请检查密钥名称、长度及仓库密钥数量限制");
+    throw new Error("GitHub 请求失败，请稍后重试");
   }
   if (res.status === 204 || init.method === "PUT") return undefined as T;
   return (await res.json()) as T;
@@ -112,31 +99,55 @@ export async function putActionSecret(
   });
 }
 
+export async function listSecretNames(token: string, repo: string, signal: AbortSignal) {
+  const names = new Set<string>();
+  for (let page = 1; ; page++) {
+    const batch = await gh<{ total_count: number; secrets: { name: string }[] }>(
+      token, `/repos/${repo}/actions/secrets?per_page=100&page=${page}`,
+      { signal, cache: "no-store" },
+    );
+    const before = names.size;
+    for (const item of batch.secrets) names.add(item.name.toUpperCase());
+    if (names.size >= batch.total_count) return names;
+    if (names.size === before) throw new Error("仓库密钥列表有变动，请重试");
+  }
+}
+
+export type Target = { repo: string; keys: string[] };
+export type Outcome = InjectResult & { repo: string };
+
 export async function injectSecrets(
   token: string,
-  fullName: string,
-  secrets: Record<string, string>,
-): Promise<InjectResult[]> {
-  const slash = fullName.indexOf("/");
-  if (slash <= 0) throw new Error("仓库格式应为 owner/repo");
-  const owner = fullName.slice(0, slash);
-  const repo = fullName.slice(slash + 1);
-  const entries = Object.entries(secrets);
-  if (!entries.length) throw new Error("没有可注入的密钥");
-
-  const publicKey = await getActionsPublicKey(token, owner, repo);
-  const results: InjectResult[] = [];
-  for (const [name, value] of entries) {
+  targets: Target[],
+  values: Record<string, string>,
+  progress: (completed: number) => void,
+) {
+  const results: Outcome[] = [];
+  for (const { repo, keys } of targets) {
+    const [owner, name] = repo.split("/");
+    let publicKey: PublicKey;
     try {
-      await putActionSecret(token, owner, repo, name, value, publicKey);
-      results.push({ name, ok: true });
-    } catch (e) {
-      results.push({
-        name,
-        ok: false,
-        error: e instanceof Error ? e.message : String(e),
-      });
+      publicKey = await getActionsPublicKey(token, owner, name);
+    } catch (error) {
+      for (const key of keys) results.push({ repo, name: key, ok: false, error: requestError(error) });
+      progress(results.length);
+      continue;
+    }
+    for (const key of keys) {
+      try {
+        await putActionSecret(token, owner, name, key, values[key], publicKey);
+        results.push({ repo, name: key, ok: true });
+      } catch (error) {
+        results.push({ repo, name: key, ok: false, error: requestError(error) });
+      }
+      progress(results.length);
     }
   }
   return results;
+}
+
+export function requestError(error: unknown) {
+  if (error instanceof DOMException && error.name === "TimeoutError") return "请求超时，请重试";
+  if (error instanceof TypeError) return "无法连接 GitHub，请检查网络";
+  return error instanceof Error ? error.message : "请求失败，请重试";
 }

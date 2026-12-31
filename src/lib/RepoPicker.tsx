@@ -4,17 +4,21 @@ import type { RepoItem } from "./github";
 
 type Props = {
   repos: RepoItem[];
-  selected: string;
+  selected: string[];
   disabled: boolean;
+  inspect: () => void;
   placeholder: string;
-  onSelect: (name: string) => void;
+  onSelect: (names: string[]) => void;
 };
 
-export function RepoPicker({ repos, selected, disabled, placeholder, onSelect }: Props) {
+export function RepoPicker({ repos, selected, disabled, placeholder, inspect, onSelect }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <div className="field">
-      <span id="repo-label">目标仓库</span>
+      <div className="row">
+        <span id="repo-label">目标仓库</span>
+        {selected.length > 0 && <button className="link" disabled={disabled} onClick={inspect}>已有密钥</button>}
+      </div>
       <button
         className="repo-trigger"
         aria-labelledby="repo-label repo-name repo-search"
@@ -23,8 +27,8 @@ export function RepoPicker({ repos, selected, disabled, placeholder, onSelect }:
         onClick={() => setOpen(true)}
       >
         <FolderGit2 />
-        <span id="repo-name" className={selected ? "" : "muted"} title={selected}>
-          {selected || placeholder}
+        <span id="repo-name" className={selected.length ? "" : "muted"} title={selected.join(", ")}>
+          {selected.length > 1 ? `已选 ${selected.length} 个仓库` : selected[0] || placeholder}
         </span>
         <span id="repo-search"><Search />搜索仓库</span>
       </button>
@@ -46,7 +50,9 @@ function RepoSearch({ repos, selected, onClose, onSelect }: Pick<Props, "repos" 
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [index, setIndex] = useState(() => Math.max(0, repos.findIndex(r => r.full_name === selected)));
+  const [index, setIndex] = useState(() => Math.max(0, repos.findIndex(r => r.full_name === selected[0])));
+  const [multi, setMulti] = useState(selected.length > 1);
+  const [chosen, setChosen] = useState(selected);
   const term = query.trim().toLowerCase();
   const results = term ? repos.filter(r => r.full_name.toLowerCase().includes(term)) : repos;
 
@@ -65,7 +71,12 @@ function RepoSearch({ repos, selected, onClose, onSelect }: Pick<Props, "repos" 
   }
 
   function choose(repo: RepoItem) {
-    onSelect(repo.full_name);
+    if (multi) {
+      setChosen(prev => prev.includes(repo.full_name)
+        ? prev.filter(n => n !== repo.full_name) : [...prev, repo.full_name]);
+      return;
+    }
+    onSelect([repo.full_name]);
     dialog.current?.close();
   }
 
@@ -102,19 +113,22 @@ function RepoSearch({ repos, selected, onClose, onSelect }: Pick<Props, "repos" 
         </div>
         <div className="row hint">
           <span role="status">共 {results.length} 个仓库</span>
+          <button className="link" aria-pressed={multi} onClick={() => setMulti(!multi)}>
+            {multi ? "切换单选" : "批量选择"}
+          </button>
           <span className="shortcuts">↑ ↓ 切换　Enter 选择　Esc 关闭</span>
         </div>
-        <ul id="repo-results" role="listbox" aria-label="仓库列表">
+        <ul id="repo-results" role="listbox" aria-multiselectable={multi} aria-label="仓库列表">
           {results.map((repo, i) => (
             <li id={`repo-${i}`} role="option" key={repo.full_name}
-              aria-selected={selected === repo.full_name}
+              aria-selected={(multi ? chosen : selected.slice(0, 1)).includes(repo.full_name)}
               className={index === i ? "highlight" : ""}
               onClick={() => choose(repo)}>
               <FolderGit2 />
               <span className="repo-full">{repo.full_name}</span>
               {repo.private && <LockKeyhole aria-label="私有" />}
               {repo.permissions?.admin && <small>管理员</small>}
-              {selected === repo.full_name && <Check aria-label="已选" />}
+              {(multi ? chosen : selected.slice(0, 1)).includes(repo.full_name) && <Check aria-label="已选" />}
             </li>
           ))}
         </ul>
@@ -125,6 +139,11 @@ function RepoSearch({ repos, selected, onClose, onSelect }: Pick<Props, "repos" 
             <span>请更换关键词，或检查 Token 的仓库访问范围。</span>
           </div>
         )}
+        {multi && <div className="row">
+          <button className="link" onClick={() => setChosen([])}>清空选择</button>
+          <button className="btn primary" disabled={!chosen.length}
+            onClick={() => { onSelect(chosen); dialog.current?.close(); }}>确定 · {chosen.length} 个仓库</button>
+        </div>}
       </div>
     </dialog>
   );

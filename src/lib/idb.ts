@@ -14,6 +14,7 @@ export type SecretsTemplate = {
   name: string;
   json: string;
   updatedAt: number;
+  usedAt?: number;
 };
 
 function openDb(): Promise<IDBDatabase> {
@@ -70,7 +71,7 @@ export async function listTemplates(): Promise<SecretsTemplate[]> {
     const req = tx.objectStore(STORE).getAll();
     req.onsuccess = () => {
       const rows = (req.result as SecretsTemplate[]).slice();
-      rows.sort((a, b) => b.updatedAt - a.updatedAt);
+      rows.sort((a, b) => (b.usedAt ?? b.updatedAt) - (a.usedAt ?? a.updatedAt));
       resolve(rows);
     };
     req.onerror = () => reject(req.error ?? new Error("读取模板列表失败"));
@@ -92,7 +93,12 @@ export async function getActiveTemplateId(): Promise<string> {
 export async function setActiveTemplateId(id: string): Promise<void> {
   const db = await openDb();
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(META_STORE, "readwrite");
+    const tx = db.transaction([META_STORE, STORE], "readwrite");
+    const store = tx.objectStore(STORE);
+    const get = store.get(id);
+    get.onsuccess = () => {
+      if (get.result) store.put({ ...get.result, usedAt: Date.now() });
+    };
     tx.objectStore(META_STORE).put(id, ACTIVE_KEY);
     tx.oncomplete = () => {
       db.close();
